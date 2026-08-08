@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { AnimatePresence, motion, useMotionValue, animate } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Smartphone, Tablet, Monitor, Wifi, Battery, ChevronDown, X } from 'lucide-react';
 import { useWindowManager, WindowManagerProvider, type WindowState } from '@/src/hooks/useWindowManager';
 import { Window } from '@/src/components/Window';
@@ -357,19 +357,6 @@ const DesktopApp = () => {
     }
   }, [isMobile, windows, closeWindow, openWindow, focusWindow, toggleWindow]);
 
-  const [mobilePage, setMobilePage] = useState(0);
-  const dragX = useMotionValue(0);
-  const [isPageDotsVisible, setIsPageDotsVisible] = useState(false);
-  const pageDotsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pageDotsTimeoutRef.current) {
-        clearTimeout(pageDotsTimeoutRef.current);
-      }
-    };
-  }, []);
-
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
@@ -394,17 +381,23 @@ const DesktopApp = () => {
   useEffect(() => {
     if (!isMobile) return;
     const preventWindowScroll = () => {
-      if (window.scrollY !== 0 || window.scrollX !== 0) {
+      if (window.scrollY !== 0 || window.scrollX !== 0 || document.body.scrollTop !== 0 || document.documentElement.scrollTop !== 0) {
         window.scrollTo(0, 0);
+        document.body.scrollTop = 0;
+        document.documentElement.scrollTop = 0;
       }
     };
-    window.addEventListener('scroll', preventWindowScroll);
+    window.addEventListener('scroll', preventWindowScroll, { passive: true });
+    window.addEventListener('focusin', preventWindowScroll, { passive: true });
+    window.addEventListener('focusout', preventWindowScroll, { passive: true });
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('scroll', preventWindowScroll);
-      window.visualViewport.addEventListener('resize', preventWindowScroll);
+      window.visualViewport.addEventListener('scroll', preventWindowScroll, { passive: true });
+      window.visualViewport.addEventListener('resize', preventWindowScroll, { passive: true });
     }
     return () => {
       window.removeEventListener('scroll', preventWindowScroll);
+      window.removeEventListener('focusin', preventWindowScroll);
+      window.removeEventListener('focusout', preventWindowScroll);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('scroll', preventWindowScroll);
         window.visualViewport.removeEventListener('resize', preventWindowScroll);
@@ -889,6 +882,32 @@ const DesktopApp = () => {
     hour12: true
   }).replace(',', ''); // "Fri May 1 10:14 AM"
 
+  const getSharedWindowProps = (app: WindowState) => ({
+    id: app.id,
+    title: app.title,
+    isOpen: app.isOpen,
+    isMinimized: app.isMinimized,
+    isFullScreen: app.isFullScreen,
+    isMobile: isTouchUI,
+    isActive: activeWindowId === app.id,
+    zIndex: app.zIndex,
+    onClose: () => closeWindow(app.id),
+    onMinimize: () => minimizeWindow(app.id),
+    onFocus: () => focusWindow(app.id),
+    onMaximize: (isMax: boolean) => toggleFullScreen(app.id, isMax),
+    width: isTouchUI ? (app.id === 'stickies' && isMobile ? 280 : '100vw') : app.width,
+    height: isTouchUI ? (app.id === 'stickies' && isMobile ? 300 : '100dvh') : app.height,
+    initialX: isTouchUI && app.id === 'stickies' && isMobile ? (window.innerWidth - 280) / 2 : (isDesktop ? (typeof app.initialX === 'number' ? app.initialX : undefined) : undefined),
+    initialY: isTouchUI && app.id === 'stickies' && isMobile ? 120 : (isDesktop ? (typeof app.initialY === 'number' ? app.initialY : undefined) : undefined),
+    dragConstraints: desktopRef,
+    variant: app.variant,
+    icon: app.icon,
+    folderContents: app.folderContents,
+    windows,
+    launchRect: app.launchRect,
+    minimizeRect: app.minimizeRect,
+  });
+
   return (
     <div 
       className="relative w-screen h-[100dvh] overflow-hidden bg-[#1A1A1A] font-sans"
@@ -937,27 +956,23 @@ const DesktopApp = () => {
         </div>
       )}
 
-      {/* Background */}
-      {!isMobileAppOpen && (
-        <>
-          <img
-            src={lowerImgSrc}
-            alt="Desktop Background"
-            draggable={false}
-            className="absolute inset-0 z-0 w-full h-full object-cover scale-110 pointer-events-none"
-          />
-          <img
-            src={upperImgSrc}
-            alt="Desktop Background"
-            draggable={false}
-            className="absolute inset-0 z-0 w-full h-full object-cover scale-110 pointer-events-none"
-            style={{
-              opacity: upperOpacity,
-              transition: transitionStyle,
-            }}
-          />
-        </>
-      )}
+      {/* Background Wallpaper */}
+      <img
+        src={lowerImgSrc}
+        alt="Desktop Background"
+        draggable={false}
+        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none desktop-background"
+      />
+      <img
+        src={upperImgSrc}
+        alt="Desktop Background"
+        draggable={false}
+        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none desktop-background"
+        style={{
+          opacity: upperOpacity,
+          transition: transitionStyle,
+        }}
+      />
       
       {/* Desktop Window Constraints Layer */}
       <div 
@@ -968,13 +983,6 @@ const DesktopApp = () => {
         )} 
       />
 
-      <div className="absolute inset-0 z-0 bg-black/10 desktop-background" />
-      {/* Gradient to blend bottom into grey (mobile/tablet only) */}
-      {isTouchUI && (
-        <div className="absolute inset-0 z-0 bg-gradient-to-b from-transparent via-transparent to-[#1A1A1A] desktop-background" />
-      )}
-      <div className="absolute inset-0 z-0 backdrop-blur-[1px] desktop-background" />
-      
       {selection && (
         <div 
           className="absolute border border-white/30 bg-blue-500/20 z-[9999] pointer-events-none"
@@ -1032,53 +1040,13 @@ const DesktopApp = () => {
         )}
       />
 
-      {/* Swipeable Desktop Layer for Mobile */}
-      <motion.div
+      {/* Desktop Layer for Mobile & Desktop */}
+      <div
         className={cn(
           "absolute inset-0 z-[5]",
           isMobile && !isMobileAppOpen && !isDraggingAny ? "pointer-events-auto touch-none" : "pointer-events-none overflow-hidden"
         )}
-        drag={isMobile && !isMobileAppOpen && !isDraggingAny ? "x" : false}
-        dragConstraints={isMobile ? { left: -window.innerWidth, right: 0 } : undefined}
-        dragElastic={0.2}
-        style={{ x: dragX }}
-        onDragStart={() => {
-          if (!isMobile) return;
-          if (pageDotsTimeoutRef.current) {
-            clearTimeout(pageDotsTimeoutRef.current);
-            pageDotsTimeoutRef.current = null;
-          }
-          setIsPageDotsVisible(true);
-        }}
-        onDrag={() => {
-          if (!isMobile) return;
-          if (!isPageDotsVisible) {
-            setIsPageDotsVisible(true);
-          }
-        }}
-        onDragEnd={(_, info) => {
-          if (!isMobile) return;
-          const threshold = window.innerWidth / 4;
-          if (info.offset.x < -threshold || info.velocity.x < -500) {
-            setMobilePage(1);
-            animate(dragX, -window.innerWidth, { type: "spring", stiffness: 300, damping: 30, mass: 0.8 });
-          } else if (info.offset.x > threshold || info.velocity.x > 500) {
-            setMobilePage(0);
-            animate(dragX, 0, { type: "spring", stiffness: 300, damping: 30, mass: 0.8 });
-          } else {
-            animate(dragX, -mobilePage * window.innerWidth, { type: "spring", stiffness: 300, damping: 30, mass: 0.8 });
-          }
-
-          if (pageDotsTimeoutRef.current) {
-            clearTimeout(pageDotsTimeoutRef.current);
-          }
-          pageDotsTimeoutRef.current = setTimeout(() => {
-            setIsPageDotsVisible(false);
-            pageDotsTimeoutRef.current = null;
-          }, 2000);
-        }}
       >
-        {/* Page 1 (0) */}
         <div className="absolute inset-0 w-full h-full" style={{ left: 0 }}>
           {/* Desktop Icons Layer (Z-10) */}
           <div className="absolute inset-0 z-10 pointer-events-none overflow-hidden">
@@ -1107,36 +1075,11 @@ const DesktopApp = () => {
             ))}
           </div>
 
-          {/* Windows Layer (Mobile Only Page 1) */}
+          {/* Windows Layer (Mobile Only) */}
           <div className="absolute inset-0 pointer-events-none z-20">
             <AnimatePresence>
               {appList.filter(app => app.isOpen && isMobile && app.id !== 'stickies').map(app => (
-                <Window
-                  key={app.id}
-                  id={app.id}
-                  title={app.title}
-                  isOpen={app.isOpen}
-                  isMinimized={app.isMinimized}
-                  isFullScreen={app.isFullScreen}
-                  isMobile={isTouchUI}
-                  isActive={activeWindowId === app.id}
-                  zIndex={app.zIndex}
-                  onClose={() => closeWindow(app.id)}
-                  onMinimize={() => minimizeWindow(app.id)}
-                  onFocus={() => focusWindow(app.id)}
-                  onMaximize={(isMax) => toggleFullScreen(app.id, isMax)}
-                  width={isTouchUI ? (app.id === 'stickies' && isMobile ? 280 : '100vw') : app.width}
-                  height={isTouchUI ? (app.id === 'stickies' && isMobile ? 300 : '100dvh') : app.height}
-                  initialX={isTouchUI && app.id === 'stickies' && isMobile ? (window.innerWidth - 280) / 2 : (isDesktop ? (typeof app.initialX === 'number' ? app.initialX : undefined) : undefined)}
-                  initialY={isTouchUI && app.id === 'stickies' && isMobile ? 120 : (isDesktop ? (typeof app.initialY === 'number' ? app.initialY : undefined) : undefined)}
-                  dragConstraints={desktopRef}
-                  variant={app.variant}
-                  icon={app.icon}
-                  folderContents={app.folderContents}
-                  windows={windows}
-                  launchRect={app.launchRect}
-                  minimizeRect={app.minimizeRect}
-                >
+                <Window key={app.id} {...getSharedWindowProps(app)}>
                   {app.variant === 'folder' && app.folderContents ? (
                     <FolderContent 
                       appId={app.id}
@@ -1155,45 +1098,10 @@ const DesktopApp = () => {
             </AnimatePresence>
           </div>
         </div>
-
-        {/* Page 2 (1) */}
-        <div className="absolute inset-0 w-full h-full sm:hidden" style={{ left: '100%' }}>
-          {/* Background Windows Layer */}
-          <div className="absolute inset-0 pointer-events-none">
-            <AnimatePresence>
-            </AnimatePresence>
-          </div>
-        </div>
-      </motion.div>
+      </div>
 
       {/* Mobile Messages Notification (Replaces Sticky window on mobile) */}
       {isMobile && <MobileMessagesNotification />}
-
-      {/* Page Dots Indicator */}
-      {isMobile && !isMobileAppOpen && (
-        <div 
-          className={cn(
-            "absolute left-1/2 -translate-x-1/2 z-[60] pointer-events-none transition-opacity",
-            isPageDotsVisible ? "opacity-100 duration-150" : "opacity-0 duration-400"
-          )}
-          style={{ bottom: 'calc(116px + env(safe-area-inset-bottom, 0px))' }}
-        >
-          <div className="bg-black/35 backdrop-blur-md border border-white/15 rounded-full px-3 py-1.5 flex items-center gap-2 shadow-sm pointer-events-none">
-            <div 
-              className={cn(
-                "w-[7px] h-[7px] rounded-full transition-all duration-200 pointer-events-none",
-                mobilePage === 0 ? "bg-white scale-110" : "bg-white/30"
-              )} 
-            />
-            <div 
-              className={cn(
-                "w-[7px] h-[7px] rounded-full transition-all duration-200 pointer-events-none",
-                mobilePage === 1 ? "bg-white scale-110" : "bg-white/30"
-              )} 
-            />
-          </div>
-        </div>
-      )}
 
       {/* Dock Area Hover Detector */}
       {!isMobile && isAnyWindowMaximized && (
@@ -1304,46 +1212,21 @@ const DesktopApp = () => {
       <div className="absolute inset-0 pointer-events-none">
         <AnimatePresence>
           {appList.filter(app => app.isOpen && !isMobile).map(app => (
-            <Window
-              key={app.id}
-              id={app.id}
-                title={app.title}
-                isOpen={app.isOpen}
-                isMinimized={app.isMinimized}
-                isFullScreen={app.isFullScreen}
-                isMobile={isTouchUI}
-                isActive={activeWindowId === app.id}
-                zIndex={app.zIndex}
-                onClose={() => closeWindow(app.id)}
-                onMinimize={() => minimizeWindow(app.id)}
-                onFocus={() => focusWindow(app.id)}
-                onMaximize={(isMax) => toggleFullScreen(app.id, isMax)}
-                width={isTouchUI ? (app.id === 'stickies' && isMobile ? 280 : '100vw') : app.width}
-                height={isTouchUI ? (app.id === 'stickies' && isMobile ? 300 : '100dvh') : app.height}
-                initialX={isTouchUI && app.id === 'stickies' && isMobile ? window.innerWidth - 295 : (isDesktop ? (typeof app.initialX === 'number' ? app.initialX : undefined) : undefined)}
-                initialY={isTouchUI && app.id === 'stickies' && isMobile ? 60 : (isDesktop ? (typeof app.initialY === 'number' ? app.initialY : undefined) : undefined)}
-                dragConstraints={desktopRef}
-                variant={app.variant}
-                icon={app.icon}
-                folderContents={app.folderContents}
-                windows={windows}
-                launchRect={app.launchRect}
-                minimizeRect={app.minimizeRect}
-              >
-                {app.variant === 'folder' && app.folderContents ? (
-                  <FolderContent 
-                    appId={app.id}
-                    appIds={app.folderContents} 
-                    windows={windows} 
-                    toggleWindow={toggleWindow} 
-                    isTouchUI={isTouchUI}
-                    isMobile={isTouchUI}
-                    closeFolder={() => closeWindow(app.id)}
-                  />
-                ) : (
-                  app.component
-                )}
-              </Window>
+            <Window key={app.id} {...getSharedWindowProps(app)}>
+              {app.variant === 'folder' && app.folderContents ? (
+                <FolderContent 
+                  appId={app.id}
+                  appIds={app.folderContents} 
+                  windows={windows} 
+                  toggleWindow={toggleWindow} 
+                  isTouchUI={isTouchUI}
+                  isMobile={isTouchUI}
+                  closeFolder={() => closeWindow(app.id)}
+                />
+              ) : (
+                app.component
+              )}
+            </Window>
           ))}
         </AnimatePresence>
       </div>
