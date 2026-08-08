@@ -828,13 +828,13 @@ export const SystemSettingsAppView: React.FC = () => {
   // Guard 1: Password Screen (renders at every breakpoint)
   if (!isAuthenticated) {
     return (
-      <div className="w-full h-full min-h-[500px] bg-[#121214] text-white/90 flex flex-col items-center justify-center p-6 select-none">
-        <div className="w-full max-w-md bg-[#1e1e24] border border-white/10 rounded-2xl p-8 shadow-2xl flex flex-col items-center">
-          <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center mb-5 text-white/80 shadow-inner">
-            <Lock className="w-7 h-7 text-blue-400" />
+      <div className="w-full h-full min-h-full bg-[#121214] text-white/90 flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 select-none overflow-y-auto touch-pan-y">
+        <div className="w-full max-w-md bg-[#1e1e24] border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl flex flex-col items-center my-auto sm:my-0 mt-4 sm:mt-0 mb-32 sm:mb-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center mb-4 sm:mb-5 text-white/80 shadow-inner">
+            <Lock className="w-6 h-6 sm:w-7 sm:h-7 text-blue-400" />
           </div>
-          <h1 className="text-2xl font-bold text-white mb-1">System Settings</h1>
-          <p className="text-xs text-white/50 mb-6">Enter admin password to modify system parameters</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">System Settings</h1>
+          <p className="text-xs text-white/50 mb-4 sm:mb-6 text-center">Enter admin password to modify system parameters</p>
 
           <form onSubmit={handlePasswordSubmit} className="w-full space-y-4">
             <div>
@@ -842,6 +842,12 @@ export const SystemSettingsAppView: React.FC = () => {
                 type="password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
+                onFocus={(e) => {
+                  // Ensure input scrolls cleanly into view above mobile software keyboard
+                  setTimeout(() => {
+                    e.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }, 300);
+                }}
                 placeholder="Enter password"
                 className="w-full px-4 py-2.5 rounded-lg bg-black/40 border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                 autoFocus
