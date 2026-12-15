@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets: never commit. Keys live in 1Password and Vercel env vars.
+.env
+.env.*
+!.env.example
